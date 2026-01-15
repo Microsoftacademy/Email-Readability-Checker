@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Readability Checker</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f3f4f6;
+            --card: #ffffff;
+            --text: #1f2937;
+            --good: #22c55e;
+            --avg: #eab308;
+            --bad: #ef4444;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            background-color: var(--card);
+            width: 100%;
+            max-width: 800px;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary);
+            margin-bottom: 10px;
+        }
+
+        p.subtitle {
+            text-align: center;
+            color: #6b7280;
+            margin-bottom: 30px;
+            font-size: 0.9em;
+        }
+
+        .editor-area {
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 250px;
+            padding: 15px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 16px;
+            resize: vertical;
+            box-sizing: border-box; /* Fix padding issue */
+            font-family: inherit;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-box {
+            background: #f9fafb;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #e5e7eb;
+        }
+
+        .stat-number {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--primary);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .result-section {
+            background-color: #f0f9ff;
+            border-left: 5px solid var(--primary);
+            padding: 20px;
+            border-radius: 4px;
+            margin-top: 20px;
+            display: none; /* Hidden by default */
+        }
+
+        .score-display {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+        }
+
+        .score-value {
+            font-size: 32px;
+            font-weight: bold;
+        }
+
+        .feedback-text {
+            font-size: 18px;
+            margin-top: 10px;
+            font-weight: 500;
+        }
+
+        .tips {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #555;
+            line-height: 1.5;
+        }
+
+        /* Score Colors */
+        .good-score { color: var(--good); border-color: var(--good); }
+        .avg-score { color: var(--avg); border-color: var(--avg); }
+        .bad-score { color: var(--bad); border-color: var(--bad); }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>📧 Email Readability Checker</h1>
+        <p class="subtitle">Paste your email below to check if it's easy to read.</p>
+
+        <div class="editor-area">
+            <textarea id="emailInput" placeholder="Hi Team, &#10;&#10;I wanted to update you on the project status... (Paste your text here)"></textarea>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-number" id="wordCount">0</div>
+                <div class="stat-label">Words</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number" id="sentenceCount">0</div>
+                <div class="stat-label">Sentences</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number" id="avgWPS">0</div>
+                <div class="stat-label">Words/Sentence</div>
+            </div>
+        </div>
+
+        <div id="resultBox" class="result-section">
+            <div class="score-display">
+                <div>
+                    Readability Score: <span id="scoreValue" class="score-value">0</span>/100
+                </div>
+                <div id="gradeLevel" style="font-weight: bold; color: #444;"></div>
+            </div>
+            <div id="feedbackText" class="feedback-text"></div>
+            <div id="tipsText" class="tips"></div>
+        </div>
+    </div>
+
+    <script>
+        const textarea = document.getElementById('emailInput');
+        const wordCountEl = document.getElementById('wordCount');
+        const sentenceCountEl = document.getElementById('sentenceCount');
+        const avgWPSEl = document.getElementById('avgWPS');
+        const resultBox = document.getElementById('resultBox');
+        const scoreValueEl = document.getElementById('scoreValue');
+        const feedbackTextEl = document.getElementById('feedbackText');
+        const tipsTextEl = document.getElementById('tipsText');
+        const gradeLevelEl = document.getElementById('gradeLevel');
+
+        textarea.addEventListener('input', analyzeText);
+
+        function analyzeText() {
+            const text = textarea.value;
+            
+            if (!text.trim()) {
+                resetStats();
+                return;
+            }
+
+            // 1. Count Sentences (Split by . ! ? but handle common abbreviations broadly)
+            // Ideally stricter regex, but basic split works for general emails
+            const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0).length || 1;
+
+            // 2. Count Words
+            // Remove non-alphanumeric chars for counting
+            const cleanText = text.replace(/[^a-zA-Z0-9\s]/g, ''); 
+            const wordsArray = cleanText.split(/\s+/).filter(w => w.length > 0);
+            const words = wordsArray.length;
+
+            if (words === 0) {
+                resetStats();
+                return;
+            }
+
+            // 3. Count Syllables
+            let totalSyllables = 0;
+            wordsArray.forEach(word => {
+                totalSyllables += countSyllables(word);
+            });
+
+            // Update Basic Stats
+            wordCountEl.innerText = words;
+            sentenceCountEl.innerText = sentences;
+            const wps = (words / sentences).toFixed(1);
+            avgWPSEl.innerText = wps;
+
+            // 4. Calculate Flesch-Kincaid Reading Ease
+            // Formula: 206.835 - (1.015 x ASL) - (84.6 x ASW)
+            // ASL = Average Sentence Length (Words/Sentences)
+            // ASW = Average number of syllables per word (Syllables/Words)
+            
+            const asl = words / sentences;
+            const asw = totalSyllables / words;
+            
+            let score = 206.835 - (1.015 * asl) - (84.6 * asw);
+            
+            // Clamp score between 0 and 100 roughly
+            score = Math.max(0, Math.min(100, score));
+            score = Math.round(score);
+
+            displayResults(score, words, sentences);
+        }
+
+        function countSyllables(word) {
+            word = word.toLowerCase();
+            if (word.length <= 3) return 1;
+            
+            // Remove 'es', 'ed' at end usually doesn't add syllable unless t or d precedes (simple rule)
+            word = word.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
+            
+            // Count vowel groups
+            const syllables = word.match(/[aeiouy]{1,2}/g);
+            return syllables ? syllables.length : 1;
+        }
+
+        function displayResults(score, words, sentences) {
+            resultBox.style.display = 'block';
+            scoreValueEl.innerText = score;
+            resultBox.className = 'result-section'; // Reset class
+
+            let feedback = "";
+            let tips = "";
+            let grade = "";
+            let colorClass = "";
+
+            if (score >= 80) {
+                feedback = "Excellent! Very Easy to Read.";
+                tips = "Your email is simple, clear, and direct. Great for quick communication.";
+                grade = "(Level: 5th-6th Grade)";
+                colorClass = "good-score";
+                resultBox.style.borderLeftColor = "var(--good)";
+            } else if (score >= 60) {
+                feedback = "Good. Standard Business Level.";
+                tips = "This is a good balance. It's professional but not too complicated.";
+                grade = "(Level: 8th-9th Grade)";
+                colorClass = "good-score"; // Still considering this good
+                resultBox.style.borderLeftColor = "var(--primary)";
+            } else if (score >= 40) {
+                feedback = "A Bit Difficult.";
+                tips = "Consider shortening your sentences. Try to replace complex words with simpler ones.";
+                grade = "(Level: College Student)";
+                colorClass = "avg-score";
+                resultBox.style.borderLeftColor = "var(--avg)";
+            } else {
+                feedback = "Very Difficult to Read.";
+                tips = "⚠️ Too many long words and long sentences. Break paragraphs down and use simple language.";
+                grade = "(Level: University Graduate)";
+                colorClass = "bad-score";
+                resultBox.style.borderLeftColor = "var(--bad)";
+            }
+
+            feedbackTextEl.innerText = feedback;
+            feedbackTextEl.className = "feedback-text " + colorClass;
+            tipsTextEl.innerText = tips;
+            gradeLevelEl.innerText = grade;
+            scoreValueEl.className = "score-value " + colorClass;
+        }
+
+        function resetStats() {
+            wordCountEl.innerText = "0";
+            sentenceCountEl.innerText = "0";
+            avgWPSEl.innerText = "0";
+            resultBox.style.display = 'none';
+        }
+    </script>
+</body>
+</html>
